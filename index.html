@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modif & Fusion PDF Pro</title>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            padding: 15px;
+            background-color: #f5f5f7;
+            color: #333;
+            margin: 0;
+        }
+        .container {
+            max-width: 600px;
+            margin: 10px auto;
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 { text-align: center; font-size: 1.4rem; color: #0071e3; margin-top: 0; }
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            margin: 15px 0 5px 0;
+            background-color: #0071e3;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            text-align: center;
+        }
+        .btn:disabled { background-color: #ccc; cursor: not-allowed; }
+        input[type="file"] { display: none; }
+        .file-label {
+            display: block;
+            padding: 20px;
+            background: #e8e8ed;
+            border: 2px dashed #86868b;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            margin-bottom: 15px;
+            font-weight: 500;
+        }
+        
+        /* Zone d'organisation des pages */
+        #pages-container {
+            margin-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .page-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #f5f5f7;
+            padding: 10px 15px;
+            border: 1px solid #d2d2d7;
+            border-radius: 8px;
+        }
+        .page-info {
+            font-size: 0.9rem;
+            max-width: 60%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .page-badge {
+            background: #86868b;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+        .action-btns {
+            display: flex;
+            gap: 5px;
+        }
+        .move-btn {
+            background: white;
+            border: 1px solid #d2d2d7;
+            padding: 6px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+        .move-btn:active { background: #e8e8ed; }
+        #status-msg { text-align: center; color: #86868b; font-size: 0.9rem; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Organisateur & Fusion PDF</h1>
+    
+    <label for="pdf-inputs" class="file-label">
+         Sélectionner les fichiers PDF
+    </label>
+    <input type="file" id="pdf-inputs" accept="application/pdf" multiple>
+    
+    <div id="status-msg">Aucun fichier chargé</div>
+    
+    <div id="pages-container"></div>
+    
+    <button id="merge-btn" class="btn" disabled>Fusionner dans cet ordre</button>
+</div>
+
+<script>
+    const fileInput = document.getElementById('pdf-inputs');
+    const pagesContainer = document.getElementById('pages-container');
+    const mergeBtn = document.getElementById('merge-btn');
+    const statusMsg = document.getElementById('status-msg');
+    
+    // Tableau global qui va stocker chaque page individuellement
+    // Structure : { doc: PDFDocument, pageIndex: numéro, sourceName: nom du fichier }
+    let allPagesList = [];
+
+    fileInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+
+        statusMsg.innerText = "Lecture des fichiers en cours...";
+        allPagesList = []; // Réinitialisation
+        pagesContainer.innerHTML = "";
+
+        try {
+            for (const file of files) {
+                const fileBytes = await file.arrayBuffer();
+                const pdfDoc = await PDFLib.PDFDocument.load(fileBytes);
+                const pageCount = pdfDoc.getPageCount();
+
+                // On extrait chaque page du fichier
+                for (let i = 0; i < pageCount; i++) {
+                    allPagesList.push({
+                        doc: pdfDoc,
+                        pageIndex: i,
+                        sourceName: file.name
+                    });
+                }
+            }
+
+            statusMsg.innerText = `${files.length} fichier(s) chargé(s) (${allPagesList.length} pages au total)`;
+            renderPagesList();
+
+        } catch (error) {
+            alert("Erreur lors de la lecture des fichiers : " + error.message);
+            statusMsg.innerText = "Erreur de chargement.";
+        }
+    });
+
+    // Fonction pour afficher graphiquement la liste des pages et les boutons
+    function renderPagesList() {
+        pagesContainer.innerHTML = "";
+        
+        if (allPagesList.length === 0) {
+            mergeBtn.disabled = true;
+            return;
+        }
+
+        allPagesList.forEach((item, index) => {
+            const row = document.createElement('div');
+            row.className = 'page-item';
+
+            row.innerHTML = `
+                <div class="page-info">
+                    <span class="page-badge">Page ${index + 1}</span>
+                    <span>${item.sourceName} (p. ${item.pageIndex + 1})</span>
+                </div>
+                <div class="action-btns">
+                    <button class="move-btn" onclick="movePage(${index}, -1)" ${index === 0 ? 'disabled' : ''}></button>
+                    <button class="move-btn" onclick="movePage(${index}, 1)" ${index === allPagesList.length - 1 ? 'disabled' : ''}></button>
+                </div>
+            `;
+            pagesContainer.appendChild(row);
+        });
+
+        // Activer le bouton de fusion si on a au moins 1 page
+        mergeBtn.disabled = allPagesList.length === 0;
+    }
+
+    // Fonction pour échanger la place de deux pages (Monter / Descendre)
+    window.movePage = function(index, direction) {
+        const targetIndex = index + direction;
+        if (targetIndex < 0 || targetIndex >= allPagesList.length) return;
+
+        // Échange des éléments dans le tableau
+        const temp = allPagesList[index];
+        allPagesList[index] = allPagesList[targetIndex];
+        allPagesList[targetIndex] = temp;
+
+        // Rafraîchissement de l'affichage
+        renderPagesList();
+    };
+
+    // Action de fusion finale
+    mergeBtn.addEventListener('click', async () => {
+        mergeBtn.innerText = "Génération du PDF...";
+        mergeBtn.disabled = true;
+
+        try {
+            const mergedPdf = await PDFLib.PDFDocument.create();
+
+            // On boucle sur notre tableau réorganisé pour assembler le PDF
+            for (const item of allPagesList) {
+                const copiedPages = await mergedPdf.copyPages(item.doc, [item.pageIndex]);
+                mergedPdf.addPage(copiedPages[0]);
+            }
+
+            const mergedPdfBytes = await mergedPdf.save();
+            const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
+            
+            // Téléchargement automatique
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'pdf_fusionne_et_ordonne.pdf';
+            link.click();
+
+        } catch (error) {
+            alert("Une erreur est survenue lors de la création du PDF : " + error.message);
+        } finally {
+            mergeBtn.innerText = "Fusionner dans cet ordre";
+            mergeBtn.disabled = false;
+        }
+    });
+</script>
+
+</body>
+</html>
